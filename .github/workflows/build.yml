@@ -1,0 +1,22 @@
+name: Build Geode Mod
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+jobs:
+  build-mod:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Geode CLI
+        uses: geode-sdk/setup-geode@v1
+        with:
+          cli-version: latest
+      - name: Build Geode mod
+        run: geode build --platform win --release
+      - name: Upload .geode artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: geometry-dash-2-3-mod
+          path: build/*.geode
