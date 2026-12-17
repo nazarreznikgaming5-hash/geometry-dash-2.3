@@ -1,0 +1,13 @@
+{
+	"geode": "4.0.0",
+	"gd": {
+		"win": "2.2074",
+		"android": "2.2074",
+		"mac": "2.2074",
+		"ios": "2.2074"
+	},
+	"version": "v1.0.0",
+	"id": "nazarreznikgaming5-hash.geometry_dash_2_3",
+	"name": "Geometry Dash 2.3",
+	"developer": "nazarreznikgaming5-hash"
+}
