@@ -14,12 +14,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $h = @{ Authorization = "Bearer $env:GH_TOKEN"; "User-Agent" = "gh-actions" }
-          $rel = (Invoke-RestMethod "https://api.github.com/repos/geode-sdk/cli/releases?per_page=10" -Headers $h) | Select-Object -First 5
-          $a = $rel.assets | Where-Object { $_.name -like "*.zip" -and $_.name -match "win" } | Select-Object -First 1
-          if (-not $a) { throw "No win zip" }
-          Invoke-WebRequest $a.browser_download_url -OutFile cli.zip
+          $releases = Invoke-RestMethod "https://api.github.com/repos/geode-sdk/cli/releases?per_page=10" -Headers $h
+          foreach ($r in $releases) {
+            Write-Host "=== $($r.tag_name) ==="
+            $r.assets | ForEach-Object { Write-Host "  $($_.name)" }
+          }
+          $asset = $releases.assets | Where-Object { $_.name -like "*win*.zip" -or $_.name -like "*windows*.zip" } | Select-Object -First 1
+          if (-not $asset) { throw "No Windows CLI zip found" }
+          Invoke-WebRequest $asset.browser_download_url -OutFile cli.zip
           Expand-Archive cli.zip "$env:RUNNER_TEMP\cli" -Force
           $exe = Get-ChildItem "$env:RUNNER_TEMP\cli" -Filter geode.exe -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "geode.exe missing in zip" }
           $exe.DirectoryName | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
       - run: geode build --platform win --release
       - uses: actions/upload-artifact@v4
