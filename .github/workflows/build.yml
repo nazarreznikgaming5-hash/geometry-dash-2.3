@@ -7,20 +7,22 @@ jobs:
   build-mod:
     runs-on: windows-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install Geode CLI
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $release = Invoke-RestMethod "https://api.github.com/repos/geode-sdk/cli/releases/latest"
-          $asset = $release.assets | Where-Object { $_.name -like "*win*64*.zip" -or $_.name -like "*windows*.zip" } | Select-Object -First 1
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "geode-cli.zip"
-          Expand-Archive -Path "geode-cli.zip" -DestinationPath "$env:RUNNER_TEMP\geode-cli" -Force
-          "$env:RUNNER_TEMP\geode-cli" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - name: Build Geode mod
-        run: geode build --platform win --release
-      - name: Upload .geode artifact
-        uses: actions/upload-artifact@v4
+          $h = @{ Authorization = "Bearer $env:GH_TOKEN"; "User-Agent" = "gh-actions" }
+          $rel = (Invoke-RestMethod "https://api.github.com/repos/geode-sdk/cli/releases?per_page=10" -Headers $h) | Select-Object -First 5
+          $a = $rel.assets | Where-Object { $_.name -like "*.zip" -and $_.name -match "win" } | Select-Object -First 1
+          if (-not $a) { throw "No win zip" }
+          Invoke-WebRequest $a.browser_download_url -OutFile cli.zip
+          Expand-Archive cli.zip "$env:RUNNER_TEMP\cli" -Force
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\cli" -Filter geode.exe -Recurse | Select-Object -First 1
+          $exe.DirectoryName | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+      - run: geode build --platform win --release
+      - uses: actions/upload-artifact@v4
         with:
           name: geometry-dash-2-3-mod
           path: build/*.geode
