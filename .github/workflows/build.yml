@@ -1,33 +1,72 @@
 name: Build Geode Mod
+
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+
 jobs:
   build-mod:
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Verify project files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Get-ChildItem -Force | Select-Object Name, Mode
+          if (-not (Test-Path "mod.json")) { throw "Missing mod.json in repo root." }
+          if (-not (Test-Path "CMakeLists.txt")) { throw "Missing CMakeLists.txt in repo root." }
+
       - name: Install Geode CLI
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $h = @{ Authorization = "Bearer $env:GH_TOKEN"; "User-Agent" = "gh-actions" }
-          $releases = Invoke-RestMethod "https://api.github.com/repos/geode-sdk/cli/releases?per_page=10" -Headers $h
-          foreach ($r in $releases) {
-            Write-Host "=== $($r.tag_name) ==="
-            $r.assets | ForEach-Object { Write-Host "  $($_.name)" }
+          $ErrorActionPreference = "Stop"
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            "User-Agent"  = "github-actions"
+            Accept        = "application/vnd.github+json"
           }
-          $asset = $releases.assets | Where-Object { $_.name -like "*win*.zip" -or $_.name -like "*windows*.zip" } | Select-Object -First 1
-          if (-not $asset) { throw "No Windows CLI zip found" }
-          Invoke-WebRequest $asset.browser_download_url -OutFile cli.zip
-          Expand-Archive cli.zip "$env:RUNNER_TEMP\cli" -Force
-          $exe = Get-ChildItem "$env:RUNNER_TEMP\cli" -Filter geode.exe -Recurse | Select-Object -First 1
-          if (-not $exe) { throw "geode.exe missing in zip" }
-          $exe.DirectoryName | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
-      - run: geode build --platform win --release
-      - uses: actions/upload-artifact@v4
+          $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/geode-sdk/cli/releases?per_page=15" -Headers $headers
+          $asset = $releases |
+            ForEach-Object { $_.assets } |
+            Where-Object { $_.name -match '\.zip$' -and $_.name -match '(win|windows)' } |
+            Select-Object -First 1
+
+          if (-not $asset) {
+            $releases | Select-Object -First 5 | ForEach-Object {
+              Write-Host "Release: $($_.tag_name)"
+              $_.assets | ForEach-Object { Write-Host "  - $($_.name)" }
+            }
+            throw "No Windows Geode CLI zip found in recent releases."
+          }
+
+          Write-Host "Downloading: $($asset.name)"
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "$env:RUNNER_TEMP\geode-cli.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\geode-cli.zip" -DestinationPath "$env:RUNNER_TEMP\geode-cli" -Force
+
+          $exe = Get-ChildItem -Path "$env:RUNNER_TEMP\geode-cli" -Filter "geode.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "geode.exe not found inside zip." }
+
+          Write-Host "Adding to PATH: $($exe.DirectoryName)"
+          $exe.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & $exe.FullName --version
+
+      - name: Build Geode mod
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          geode --version
+          geode build --platform win --release
+
+      - name: Upload .geode artifact
+        if: success()
+        uses: actions/upload-artifact@v4
         with:
           name: geometry-dash-2-3-mod
           path: build/*.geode
